@@ -1,21 +1,249 @@
+# Amazon Seller Central → Power BI ETL (SP-API + PostgreSQL)
 
+Pipeline productivo para extraer datos de Amazon Selling Partner API, normalizarlos y dejarlos listos para Power BI sin exponer SigV4/LWA al BI.
 
-<h1 align="center"><b>Hi , I'm Cristian Jaén Peláez </b><img src="https://media.giphy.com/media/hvRJCLFzcasrR4ia7z/giphy.gif" width="35"></h1>
+## Arquitectura implementada
 
-🌴 I’m currently working on:<br>Working as a Data Analyst and Full-Stack Developer, building cross-platform applications, creating AI-powered productivity tools, and optimizing e-commerce strategies using Helium 10, Make.com, and automation platforms.<br><br>🧑‍🤝‍🧑 I’m looking to collaborate on:<br>Projects involving web development, data analytics, or AI integrations, especially those where I can contribute across the full stack and help automate or scale impactful solutions.<br><br>🪙 I’m looking for help with:<br>Expanding my network in tech and data, improving DevOps pipelines with Docker and CI/CD, and scaling innovative apps in health, sports, and education sectors.<br><br>🌱 I’m currently learning:<br>Advanced workflow automation with n8n, voice + AI UI interfaces via Open WebUI + Whisper, and deeper use of Docker, PostgreSQL, and cloud-native patterns.<br><br>💬 Ask me about:<br>JavaScript, TypeScript, Python, SQL, Node.js, React, Svelte, Tailwind CSS, Docker, MongoDB, PostgreSQL, REST APIs, Make (Integromat), WordPress, WooCommerce, Airtable, Notion automations, LLM/AI integrations, or full-stack builds from design to deployment.<br><br>⚡ Fun fact:<br>I’m a passionate football coach with multiple youth championships won. I bring the same mindset from sport — focus, strategy, and teamwork — to every line of code.
+- **Extracción**: Python 3.11 + `httpx` + autenticación **LWA** + firma **AWS SigV4**.
+- **Resiliencia**: `tenacity` con reintentos exponenciales para errores transitorios y throttling.
+- **Carga**: PostgreSQL (esquemas `amazon_raw` y `amazon_curated`) con UPSERT idempotente.
+- **Orquestación**: Docker Compose (Postgres + worker ETL periódico).
+- **Consumo Power BI**: conector nativo PostgreSQL (modo Import recomendado, incremental refresh en tablas grandes).
 
+## Estructura
 
-## 🌐 Socials:
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-%230077B5.svg?logo=linkedin&logoColor=white)](https://linkedin.com/in/https://www.linkedin.com/in/cristianjaenpelaez/) [![email](https://img.shields.io/badge/Email-D14836?logo=gmail&logoColor=white)](mailto:cjpstack@gmail.com) 
+```text
+app/
+  spapi/
+    auth.py
+    sigv4.py
+    client.py
+  extractors/
+    orders.py
+    finance.py
+    inventory.py
+    listings.py
+    reports.py
+  loaders/
+    postgres.py
+  transforms/
+    fulfillment.py
+    shipments.py
+    raw_to_curated.py
+  cli.py
+  pipeline.py
+migrations/
+  001_init.sql
+tests/
+  test_reports_parser.py
+  test_fulfillment.py
+  test_upsert_sql.py
+```
 
-# 💻 Tech Stack:
-![Java](https://img.shields.io/badge/java-%23ED8B00.svg?style=for-the-badge&logo=openjdk&logoColor=white) ![HTML5](https://img.shields.io/badge/html5-%23E34F26.svg?style=for-the-badge&logo=html5&logoColor=white) ![TypeScript](https://img.shields.io/badge/typescript-%23007ACC.svg?style=for-the-badge&logo=typescript&logoColor=white) ![Python](https://img.shields.io/badge/python-3670A0?style=for-the-badge&logo=python&logoColor=ffdd54) ![PowerShell](https://img.shields.io/badge/PowerShell-%235391FE.svg?style=for-the-badge&logo=powershell&logoColor=white) ![Power Bi](https://img.shields.io/badge/power_bi-F2C811?style=for-the-badge&logo=powerbi&logoColor=black) ![C](https://img.shields.io/badge/c-%2300599C.svg?style=for-the-badge&logo=c&logoColor=white) ![C++](https://img.shields.io/badge/c++-%2300599C.svg?style=for-the-badge&logo=c%2B%2B&logoColor=white) ![Windows Terminal](https://img.shields.io/badge/Windows%20Terminal-%234D4D4D.svg?style=for-the-badge&logo=windows-terminal&logoColor=white) ![R](https://img.shields.io/badge/r-%23276DC3.svg?style=for-the-badge&logo=r&logoColor=white) ![Angular.js](https://img.shields.io/badge/angular.js-%23E23237.svg?style=for-the-badge&logo=angularjs&logoColor=white) ![NodeJS](https://img.shields.io/badge/node.js-6DA55F?style=for-the-badge&logo=node.js&logoColor=white) ![Vue.js](https://img.shields.io/badge/vue.js-%2335495e.svg?style=for-the-badge&logo=vuedotjs&logoColor=%234FC08D) ![MongoDB](https://img.shields.io/badge/MongoDB-%234ea94b.svg?style=for-the-badge&logo=mongodb&logoColor=white) ![MySQL](https://img.shields.io/badge/mysql-4479A1.svg?style=for-the-badge&logo=mysql&logoColor=white) ![MariaDB](https://img.shields.io/badge/MariaDB-003545?style=for-the-badge&logo=mariadb&logoColor=white) ![Figma](https://img.shields.io/badge/figma-%23F24E1E.svg?style=for-the-badge&logo=figma&logoColor=white) ![OpenAPI Specification](https://img.shields.io/badge/openapiinitiative-%23000000.svg?style=for-the-badge&logo=openapiinitiative&logoColor=white)
-# 📊 GitHub Stats:
-![](https://github-readme-stats.vercel.app/api?username=Pipa-stack&theme=catppuccin_latte&hide_border=false&include_all_commits=false&count_private=false)<br/>
-![](https://nirzak-streak-stats.vercel.app/?user=Pipa-stack&theme=catppuccin_latte&hide_border=false)<br/>
-![](https://github-readme-stats.vercel.app/api/top-langs/?username=Pipa-stack&theme=catppuccin_latte&hide_border=false&include_all_commits=false&count_private=false&layout=compact)
+## Credenciales SP-API necesarias
 
----
-[![](https://visitcount.itsvg.in/api?id=Pipa-stack&icon=0&color=0)](https://visitcount.itsvg.in)
+1. **LWA**:
+   - `SPAPI_LWA_CLIENT_ID`
+   - `SPAPI_LWA_CLIENT_SECRET`
+   - `SPAPI_LWA_REFRESH_TOKEN`
+2. **AWS IAM** (usuario/role autorizado para SP-API):
+   - `AWS_ACCESS_KEY_ID`
+   - `AWS_SECRET_ACCESS_KEY`
+   - `AWS_REGION` (ej. `eu-west-1`)
+3. Endpoint regional SP-API:
+   - `SPAPI_ENDPOINT=EU|NA|FE`
+4. Marketplaces:
+   - `MARKETPLACE_IDS=A1RKKUPIHCS9HS,...`
 
+> Los secretos no se imprimen en logs y deben vivir en `.env` (nunca en git).
 
+## Variables de entorno
+
+Copiar y editar:
+
+```bash
+cp .env.example .env
+```
+
+`.env.example` incluye:
+
+```env
+SPAPI_LWA_CLIENT_ID=
+SPAPI_LWA_CLIENT_SECRET=
+SPAPI_LWA_REFRESH_TOKEN=
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_REGION=eu-west-1
+SPAPI_ENDPOINT=EU
+POSTGRES_DSN=postgresql://user:pass@localhost:5432/amazon_bi
+MARKETPLACE_IDS=A1RKKUPIHCS9HS
+TIMEZONE=Europe/Madrid
+```
+
+## Ejecución local
+
+1. Crear entorno e instalar dependencias:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+2. Levantar Postgres + init schema:
+
+```bash
+docker compose up -d postgres
+```
+
+3. Ejecutar sync incremental:
+
+```bash
+python -m app sync --all-marketplaces
+python -m app sync --marketplace A1RKKUPIHCS9HS --since 2026-01-01
+```
+
+4. Backfill:
+
+```bash
+python -m app backfill --table orders --marketplace A1RKKUPIHCS9HS --from 2026-01-01 --to 2026-01-31
+```
+
+## Orquestación programada
+
+Se implementa por defecto en Docker Compose con loop horario:
+
+```yaml
+command: ["bash", "-lc", "while true; do python -m app sync --all-marketplaces; sleep 3600; done"]
+```
+
+También puedes reemplazar por cron/Kubernetes/Airflow sin cambiar lógica de negocio.
+
+## Datasets cubiertos
+
+- Orders + OrderItems (incremental con watermark por marketplace).
+- Finance events (incremental con watermark).
+- Inventory snapshots diarios (FBA Inventory API).
+- Reports API (flujo `createReport → poll getReport → getReportDocument + parse`).
+
+## Detección robusta FBA vs FBM
+
+Se persiste en `fact_orders` y `fact_order_items`:
+
+- `fulfillment_channel` / `fulfillment_channel_item`: `AFN|MFN|UNKNOWN`
+- `fulfillment_source`: `orders_api|order_items_api|reports|inferred|unknown`
+- `is_fba_item`, `is_fbm_item`
+
+### Prioridad aplicada
+
+1. **Orders API** (`FulfillmentChannel`).
+2. **OrderItems API** (indicador por línea).
+3. **Inferencia** (carrier/servicio Amazon o merchant fulfillment).
+4. **UNKNOWN** + registro en `etl_errors` para inspección.
+
+## Shipments: “de qué es cada envío”
+
+Tablas:
+
+- `amazon_curated.fact_shipments`
+- `amazon_curated.fact_shipment_items`
+
+Campos principales:
+
+- `tracking_number`, `carrier_name`, `carrier_code`
+- `ship_date`, `delivery_date_estimated`, `delivery_date_actual`
+- `shipment_status`, `shipping_service`
+- `shipment_item_mapping_confidence` (`HIGH|MEDIUM|LOW`)
+
+Regla fallback implementada:
+
+- Si no existe mapping shipment→items en la fuente, se crea 1 envío por pedido y se asignan todas las líneas con confianza `LOW`.
+
+## Modelo de datos (Power BI friendly)
+
+- `dim_marketplace`
+- `dim_sku`
+- `fact_orders`
+- `fact_order_items`
+- `fact_finance_events`
+- `fact_inventory_snapshots`
+- `fact_shipments`
+- `fact_shipment_items`
+- `etl_state`, `etl_runs`, `etl_errors`
+
+Con índices por marketplace/fechas, order id, sku y asin para refresh eficiente.
+
+## Conectar Power BI a PostgreSQL
+
+1. Get Data → PostgreSQL.
+2. Host/database según `POSTGRES_DSN`.
+3. Seleccionar modo **Import**.
+4. Definir incremental refresh para tablas de alto volumen:
+   - `fact_orders.last_update_date`
+   - `fact_inventory_snapshots.snapshot_date`
+   - `fact_shipments.last_update_date`
+
+## Reports API (bulk)
+
+Helpers en `app/extractors/reports.py`:
+
+1. `create_report(...)`
+2. `wait_report_done(...)` (maneja `DONE/IN_QUEUE/IN_PROGRESS/FATAL/CANCELLED`)
+3. `download_report_document(...)`
+4. `parse_report_content(...)` (TSV o JSON lines)
+
+## Observabilidad
+
+- Logging configurable (texto/JSON).
+- `etl_runs`: estado por ejecución, timestamps, métricas por tabla.
+- `etl_errors`: endpoint, mensaje, payload, run_id.
+
+## Validaciones SQL recomendadas
+
+### 1) % pedidos FBA vs FBM
+
+```sql
+SELECT fulfillment_channel,
+       COUNT(*) AS orders,
+       ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
+FROM amazon_curated.fact_orders
+GROUP BY fulfillment_channel
+ORDER BY orders DESC;
+```
+
+### 2) Órdenes con fulfillment UNKNOWN
+
+```sql
+SELECT amazon_order_id, marketplace_id, last_update_date, fulfillment_source
+FROM amazon_curated.fact_orders
+WHERE fulfillment_channel = 'UNKNOWN'
+ORDER BY last_update_date DESC;
+```
+
+### 3) KPIs de shipments
+
+```sql
+SELECT
+  COUNT(*) AS total_shipments,
+  COUNT(*) FILTER (WHERE tracking_number IS NOT NULL) AS shipments_with_tracking,
+  ROUND(
+    100.0 * COUNT(*) FILTER (WHERE tracking_number IS NOT NULL) / NULLIF(COUNT(*), 0),
+    2
+  ) AS pct_with_tracking,
+  AVG(EXTRACT(EPOCH FROM (delivery_date_actual - ship_date))/3600.0) AS avg_delivery_hours
+FROM amazon_curated.fact_shipments;
+```
+
+### 4) Pedidos multi-shipment
+
+```sql
+SELECT amazon_order_id, COUNT(*) AS shipment_count
+FROM amazon_curated.fact_shipments
+GROUP BY amazon_order_id
+HAVING COUNT(*) > 1
+ORDER BY shipment_count DESC;
+```
+
+## Fase 2 opcional (documentada)
+
+Si prefieres REST para Power BI, puedes exponer un API interno simple (FastAPI) leyendo de `amazon_curated`, pero **la arquitectura por defecto sigue siendo ETL→PostgreSQL**.
